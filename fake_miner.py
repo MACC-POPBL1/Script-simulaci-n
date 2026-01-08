@@ -5,6 +5,7 @@ import json        # Para codificar/decodificar mensajes JSON (Stratum)
 import time        # Manejo de tiempos y pausas
 import random      # Generación de valores aleatorios (simulación)
 import logging     # Registro de eventos (logs)
+import threading   # Para simular múltiples mineros/procesos
 
 # Configuración del minero simulado
 
@@ -41,17 +42,17 @@ def send_json(sock, data):
     logging.info(f"→ {data['method']}")  # Log del método enviado
 
 
-def simulate_dns_and_tls():
+def simulate_dns_and_tls(thread_id):
     """
     Simula la fase previa de red:
     - Resolución DNS
     - Inicio de handshake TLS
     (solo logs, no red real)
     """
-    logging.info("DNS query: pool.supportxmr.com")
-    logging.info("DNS response: 185.71.65.12")
-    logging.info("TLS handshake started (TLSv1.2)")
-    logging.info("SNI: pool.supportxmr.com")
+    logging.info(f"[Miner {thread_id}] DNS query: pool.supportxmr.com")
+    logging.info(f"[Miner {thread_id}] DNS response: 185.71.65.12")
+    logging.info(f"[Miner {thread_id}] TLS handshake started (TLSv1.2)")
+    logging.info(f"[Miner {thread_id}] SNI: pool.supportxmr.com")
 
 
 def receive_job():
@@ -66,7 +67,7 @@ def receive_job():
     }
 
 
-def submit_share(sock, job):
+def submit_share(sock, job, thread_id):
     """
     Simula el envío de una share al pool.
     """
@@ -80,9 +81,22 @@ def submit_share(sock, job):
         }
     }
     send_json(sock, submit_msg)
+    logging.info(f"[Miner {thread_id}] share submitted")
+
+
+def simulate_performance(thread_id):
+    """
+    Simula el rendimiento del minero: uso de CPU, memoria y hashrate.
+    """
+    cpu_usage = random.uniform(40, 95)  # Porcentaje ficticio de CPU
+    mem_usage = random.uniform(100, 500)  # MB ficticios de RAM
+    hashrate = random.uniform(200, 1200)  # H/s ficticio
+    logging.info(
+        f"[Miner {thread_id}] CPU: {cpu_usage:.1f}% | Mem: {mem_usage:.1f}MB | Hashrate: {hashrate:.1f} H/s"
+    )
 
 # Minería simulada
-def fake_miner():
+def fake_miner(thread_id=1):
     """
     Simula el comportamiento completo de un minero de criptomonedas:
     - Conexión al pool
@@ -91,12 +105,13 @@ def fake_miner():
     - Cálculo (sleep)
     - Envío de shares
     - Tráfico de red persistente
+    - Simulación de rendimiento
     """
     while True:
         try:
             # Simulación de fase previa de red
-            simulate_dns_and_tls()
-            logging.info(f"connecting to pool {POOL_HOST}:{POOL_PORT}")
+            simulate_dns_and_tls(thread_id)
+            logging.info(f"[Miner {thread_id}] connecting to pool {POOL_HOST}:{POOL_PORT}")
 
             # Crea conexión TCP con el pool
             sock = socket.create_connection((POOL_HOST, POOL_PORT))
@@ -126,13 +141,16 @@ def fake_miner():
             while True:
                 # Simula recepción de trabajo
                 job = receive_job()
-                logging.info(f"new job received id={job['job_id']}")
+                logging.info(f"[Miner {thread_id}] new job received id={job['job_id']}")
 
                 # Simula tiempo de cómputo (hashing)
                 time.sleep(random.uniform(2, 5))
 
+                # Simula rendimiento
+                simulate_performance(thread_id)
+
                 # Envío de la share calculada
-                submit_share(sock, job)
+                submit_share(sock, job, thread_id)
 
                 # Simulación de tráfico de red
                 bytes_out += random.randint(500, 1500)
@@ -140,27 +158,34 @@ def fake_miner():
 
                 # Simula aceptación o rechazo de share
                 if random.random() > 0.2:
-                    logging.info("share accepted ✓")
+                    logging.info(f"[Miner {thread_id}] share accepted ✓")
                 else:
-                    logging.warning("share rejected ✗")
+                    logging.warning(f"[Miner {thread_id}] share rejected ✗")
 
                 # Tiempo total de conexión
                 duration = int(time.time() - start_time)
 
                 # Log estilo NetFlow / Zeek
                 logging.info(
-                    f"NetFlow: bytes_out={bytes_out}B "
+                    f"[Miner {thread_id}] NetFlow: bytes_out={bytes_out}B "
                     f"bytes_in={bytes_in}B duration={duration}s"
                 )
 
         except Exception as e:
             # Manejo de errores y reconexión
-            logging.error(f"connection lost ({e})")
-            logging.info(f"reconnecting in {RECONNECT_DELAY} seconds")
+            logging.error(f"[Miner {thread_id}] connection lost ({e})")
+            logging.info(f"[Miner {thread_id}] reconnecting in {RECONNECT_DELAY} seconds")
             time.sleep(RECONNECT_DELAY)
 
 
 # Punto de entrada
 if __name__ == "__main__":
-    # Ejecuta el minero simulado
-    fake_miner()
+    # Simula varios procesos/hilos de minería
+    num_miners = 3  # Cambia este valor para simular más o menos procesos
+    threads = []
+    for i in range(num_miners):
+        t = threading.Thread(target=fake_miner, args=(i+1,))
+        t.daemon = True
+        t.start()
+    while True:
+        time.sleep(1)

@@ -12,7 +12,6 @@ Este proyecto simula el comportamiento de un minero y un pool de criptomonedas (
 1. Ejecuta el pool simulado.
 2. Ejecuta el minero simulado:
    ```
-   *********** Terminal *********
    python fake_pool.py
    python fake_miner.py
    ```
